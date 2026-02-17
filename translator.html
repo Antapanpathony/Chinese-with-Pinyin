@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Speech → Chinese</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0d1a;
+      --card: #171728;
+      --border: rgba(255,255,255,0.07);
+      --accent: #e84560;
+      --accent-glow: rgba(232,69,96,0.35);
+      --text: #e8e8f2;
+      --muted: #7a7a9a;
+      --pinyin-color: #e84560;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      padding: env(safe-area-inset-top, 20px) 16px env(safe-area-inset-bottom, 24px);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* ── Header ── */
+    header {
+      text-align: center;
+      padding-top: 12px;
+    }
+    header h1 {
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+    }
+    header p {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    /* ── Mic button ── */
+    .mic-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    #micBtn {
+      width: 90px;
+      height: 90px;
+      border-radius: 50%;
+      border: none;
+      background: var(--accent);
+      box-shadow: 0 4px 24px var(--accent-glow);
+      cursor: pointer;
+      font-size: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      user-select: none;
+    }
+    #micBtn:active { transform: scale(0.93); }
+    #micBtn.listening {
+      animation: mic-pulse 1.4s ease-in-out infinite;
+    }
+    @keyframes mic-pulse {
+      0%, 100% {
+        box-shadow: 0 4px 24px var(--accent-glow);
+        transform: scale(1);
+      }
+      50% {
+        box-shadow: 0 0 48px rgba(232,69,96,0.7);
+        transform: scale(1.06);
+      }
+    }
+
+    #status {
+      font-size: 14px;
+      color: var(--muted);
+      text-align: center;
+      min-height: 20px;
+    }
+    #status.active { color: var(--accent); }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px 16px 16px;
+    }
+    .card-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.4px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    /* ── English text ── */
+    #englishText {
+      font-size: 18px;
+      line-height: 1.65;
+      color: var(--text);
+      min-height: 52px;
+      word-break: break-word;
+    }
+    #englishText.interim { color: var(--muted); }
+
+    /* ── Chinese + Pinyin output ── */
+    #chineseOutput {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px 5px;
+      min-height: 72px;
+      align-items: flex-end;
+    }
+
+    /* Each Chinese character with its pinyin above */
+    .cg {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .cg-py {
+      font-size: 11px;
+      color: var(--pinyin-color);
+      line-height: 1.5;
+      white-space: nowrap;
+    }
+    .cg-hz {
+      font-size: 30px;
+      line-height: 1.15;
+    }
+
+    /* Non-Chinese character block (punctuation, letters) */
+    .cg-nonzh {
+      display: flex;
+      align-items: flex-end;
+    }
+    .cg-nonzh .cg-py { visibility: hidden; } /* keep spacing consistent */
+    .cg-nonzh .cg-hz { font-size: 20px; color: var(--muted); }
+
+    .placeholder {
+      color: var(--muted);
+      font-style: italic;
+      font-size: 15px;
+      padding: 6px 0;
+    }
+    .err { color: #e74c3c; font-size: 14px; }
+
+    /* ── Copy button ── */
+    #copyBtn {
+      display: none;
+      width: 100%;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--muted);
+      font-size: 13px;
+      padding: 9px;
+      cursor: pointer;
+      margin-top: 12px;
+      transition: color 0.15s, border-color 0.15s;
+      touch-action: manipulation;
+    }
+    #copyBtn:active { color: var(--text); border-color: var(--accent); }
+
+    /* ── Footer ── */
+    footer {
+      text-align: center;
+      font-size: 11px;
+      color: #333355;
+      padding-bottom: 4px;
+      margin-top: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Speech Translator</h1>
+    <p>English speech → Chinese &amp; Pinyin</p>
+  </header>
+
+  <div class="mic-wrap">
+    <button id="micBtn" aria-label="Start listening">🎤</button>
+    <div id="status">Tap to speak</div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">You said (English)</div>
+    <div id="englishText"><span class="placeholder">Speak and the text will appear here</span></div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Chinese + Pinyin</div>
+    <div id="chineseOutput"><span class="placeholder">Translation will appear here</span></div>
+    <button id="copyBtn" onclick="copyResult()">📋 Copy Chinese</button>
+  </div>
+
+  <footer>Web Speech API · MyMemory (free) · pinyin-pro · No account needed</footer>
+
+  <!-- pinyin-pro loaded from CDN (needs internet connection, same as translation) -->
+  <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3/dist/index.js"></script>
+
+  <script>
+  (function () {
+    'use strict';
+
+    // ── Helpers ──────────────────────────────────────────────
+    const $ = id => document.getElementById(id);
+    const micBtn     = $('micBtn');
+    const statusEl   = $('status');
+    const englishEl  = $('englishText');
+    const chineseEl  = $('chineseOutput');
+    const copyBtn    = $('copyBtn');
+
+    let recognition   = null;
+    let isListening   = false;
+    let lastFinalText = '';
+    let translTimer   = null;
+    let lastChinese   = '';
+
+    function setStatus(msg, active) {
+      statusEl.textContent = msg;
+      statusEl.className = active ? 'active' : '';
+    }
+
+    // ── Speech Recognition ───────────────────────────────────
+    function buildRecognition() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        setStatus('⚠ Speech recognition needs Chrome or Safari');
+        micBtn.disabled = true;
+        return null;
+      }
+
+      const rec = new SR();
+      rec.lang            = 'en-US';
+      rec.continuous      = false;   // false = more compatible with iOS
+      rec.interimResults  = true;
+      rec.maxAlternatives = 1;
+
+      rec.onstart = () => setStatus('Listening…', true);
+
+      rec.onresult = e => {
+        let interim = '', final = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const t = e.results[i][0].transcript;
+          if (e.results[i].isFinal) final += t;
+          else interim += t;
+        }
+        if (final) {
+          lastFinalText = final.trim();
+          englishEl.textContent = lastFinalText;
+          englishEl.classList.remove('interim');
+          scheduleTranslation(lastFinalText);
+        } else if (interim) {
+          englishEl.textContent = interim;
+          englishEl.classList.add('interim');
+        }
+      };
+
+      rec.onerror = e => {
+        if (e.error === 'no-speech') {
+          setStatus('No speech detected — tap to try again');
+        } else if (e.error === 'not-allowed') {
+          setStatus('⚠ Microphone access denied');
+        } else {
+          setStatus('Mic error: ' + e.error);
+        }
+        stopListening(false);
+      };
+
+      rec.onend = () => {
+        if (isListening) {
+          // Restart after short pause — keeps it going on iOS/Android
+          setTimeout(() => {
+            if (isListening) {
+              try { rec.start(); } catch (_) { stopListening(false); }
+            }
+          }, 250);
+        } else {
+          stopListening(false);
+        }
+      };
+
+      return rec;
+    }
+
+    function toggleListening() {
+      isListening ? stopListening(true) : startListening();
+    }
+
+    function startListening() {
+      if (!recognition) recognition = buildRecognition();
+      if (!recognition) return;
+      try {
+        recognition.start();
+        isListening = true;
+        micBtn.classList.add('listening');
+        micBtn.textContent = '⏹';
+        micBtn.setAttribute('aria-label', 'Stop listening');
+      } catch (e) {
+        setStatus('Cannot start microphone: ' + e.message);
+      }
+    }
+
+    function stopListening(userAction) {
+      isListening = false;
+      micBtn.classList.remove('listening');
+      micBtn.textContent = '🎤';
+      micBtn.setAttribute('aria-label', 'Start listening');
+      if (userAction && recognition) {
+        try { recognition.stop(); } catch (_) {}
+      }
+      setStatus(lastFinalText ? 'Done — tap to speak again' : 'Tap to speak');
+    }
+
+    micBtn.addEventListener('click', toggleListening);
+
+    // ── Translation (MyMemory — free, no key needed) ─────────
+    function scheduleTranslation(text) {
+      clearTimeout(translTimer);
+      translTimer = setTimeout(() => doTranslate(text), 400);
+    }
+
+    async function doTranslate(text) {
+      if (!text) return;
+      setStatus('Translating…', true);
+      chineseEl.innerHTML = '<span class="placeholder">Translating…</span>';
+      copyBtn.style.display = 'none';
+
+      const controller = new AbortController();
+      const tid = setTimeout(() => controller.abort(), 10000);
+
+      try {
+        const url = 'https://api.mymemory.translated.net/get?q='
+          + encodeURIComponent(text) + '&langpair=en|zh-CN';
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(tid);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+
+        const status = data.responseStatus;
+        if (status !== 200 && status !== '200') {
+          throw new Error(data.responseDetails || 'Translation failed (status ' + status + ')');
+        }
+
+        lastChinese = data.responseData.translatedText || '';
+        renderPinyin(lastChinese);
+        copyBtn.style.display = 'block';
+        setStatus('Done — tap to speak again');
+      } catch (err) {
+        clearTimeout(tid);
+        const msg = err.name === 'AbortError' ? 'Request timed out' : err.message;
+        chineseEl.innerHTML = '<span class="err">Translation failed: ' + escHtml(msg) + '</span>';
+        setStatus('Error — tap to try again');
+      }
+    }
+
+    // ── Render Chinese + Pinyin ──────────────────────────────
+    function renderPinyin(text) {
+      chineseEl.innerHTML = '';
+      if (!text) {
+        chineseEl.innerHTML = '<span class="placeholder">Empty result</span>';
+        return;
+      }
+
+      // Try to get pinyin from the CDN-loaded library
+      const pinyinFn = (window.pinyinPro && window.pinyinPro.pinyin) ? window.pinyinPro.pinyin : null;
+
+      if (!pinyinFn) {
+        // Fallback: show Chinese characters without pinyin
+        const plain = document.createElement('div');
+        plain.style.fontSize = '28px';
+        plain.textContent = text;
+        chineseEl.appendChild(plain);
+        return;
+      }
+
+      // pinyin-pro: returns array aligned 1-to-1 with characters
+      let pinyinArr;
+      try {
+        pinyinArr = pinyinFn(text, { type: 'array', toneType: 'symbol' });
+      } catch (_) {
+        pinyinArr = [];
+      }
+
+      // Spread correctly handles multi-byte / surrogate-pair Chinese chars
+      const chars = [...text];
+
+      chars.forEach((ch, i) => {
+        const py = (pinyinArr[i] !== undefined) ? String(pinyinArr[i]) : '';
+        // Detect if this character is a Chinese character
+        const isChinese = /\p{Script=Han}/u.test(ch);
+
+        if (ch === ' ' || ch === '\u00a0') {
+          // Thin space
+          const sp = document.createElement('span');
+          sp.style.display = 'inline-block';
+          sp.style.width = '8px';
+          chineseEl.appendChild(sp);
+          return;
+        }
+
+        const group = document.createElement('div');
+        group.className = isChinese ? 'cg' : 'cg cg-nonzh';
+
+        const pyEl = document.createElement('div');
+        pyEl.className = 'cg-py';
+        // Show pinyin only when it differs from the raw character (i.e., it's a romanization)
+        pyEl.textContent = (isChinese && py && py !== ch) ? py : ' ';
+
+        const hzEl = document.createElement('div');
+        hzEl.className = 'cg-hz';
+        hzEl.textContent = ch;
+
+        group.appendChild(pyEl);
+        group.appendChild(hzEl);
+        chineseEl.appendChild(group);
+      });
+    }
+
+    // ── Copy ────────────────────────────────────────────────
+    function copyResult() {
+      if (!lastChinese) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(lastChinese)
+          .then(() => flashBtn('✅ Copied!'))
+          .catch(() => fallbackCopy(lastChinese));
+      } else {
+        fallbackCopy(lastChinese);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); flashBtn('✅ Copied!'); }
+      catch (_) { flashBtn('❌ Copy failed'); }
+      document.body.removeChild(ta);
+    }
+
+    function flashBtn(msg) {
+      const orig = copyBtn.textContent;
+      copyBtn.textContent = msg;
+      setTimeout(() => { copyBtn.textContent = orig; }, 1800);
+    }
+
+    // Expose copyResult for the inline onclick
+    window.copyResult = copyResult;
+
+    // ── Utilities ────────────────────────────────────────────
+    function escHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+  })();
+  </script>
+</body>
+</html>
