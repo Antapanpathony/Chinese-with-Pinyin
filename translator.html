@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0d0d1a" />
   <title>Speech → Chinese</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -28,7 +29,7 @@
       padding: env(safe-area-inset-top, 20px) 16px env(safe-area-inset-bottom, 24px);
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
     }
 
     /* ── Header ── */
@@ -47,7 +48,7 @@
       margin-top: 3px;
     }
 
-    /* ── Mic button ── */
+    /* ── Mic / input row ── */
     .mic-wrap {
       display: flex;
       flex-direction: column;
@@ -76,15 +77,14 @@
     #micBtn.listening {
       animation: mic-pulse 1.4s ease-in-out infinite;
     }
+    #micBtn:disabled {
+      background: #333;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
     @keyframes mic-pulse {
-      0%, 100% {
-        box-shadow: 0 4px 24px var(--accent-glow);
-        transform: scale(1);
-      }
-      50% {
-        box-shadow: 0 0 48px rgba(232,69,96,0.7);
-        transform: scale(1.06);
-      }
+      0%, 100% { box-shadow: 0 4px 24px var(--accent-glow); transform: scale(1); }
+      50%       { box-shadow: 0 0 48px rgba(232,69,96,0.7); transform: scale(1.06); }
     }
 
     #status {
@@ -94,6 +94,38 @@
       min-height: 20px;
     }
     #status.active { color: var(--accent); }
+
+    /* Text-input fallback */
+    .text-input-row {
+      display: flex;
+      gap: 8px;
+    }
+    #textInput {
+      flex: 1;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--text);
+      font-size: 15px;
+      padding: 10px 14px;
+      outline: none;
+    }
+    #textInput::placeholder { color: var(--muted); }
+    #textInput:focus { border-color: var(--accent); }
+    #textTranslateBtn {
+      background: var(--accent);
+      border: none;
+      border-radius: 12px;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 10px 16px;
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      white-space: nowrap;
+    }
+    #textTranslateBtn:active { opacity: 0.8; }
 
     /* ── Cards ── */
     .card {
@@ -142,18 +174,12 @@
       line-height: 1.5;
       white-space: nowrap;
     }
-    .cg-hz {
-      font-size: 30px;
-      line-height: 1.15;
-    }
+    .cg-hz { font-size: 30px; line-height: 1.15; }
 
-    /* Non-Chinese character block (punctuation, letters) */
-    .cg-nonzh {
-      display: flex;
-      align-items: flex-end;
-    }
-    .cg-nonzh .cg-py { visibility: hidden; } /* keep spacing consistent */
-    .cg-nonzh .cg-hz { font-size: 20px; color: var(--muted); }
+    /* Non-Chinese character block (punctuation, latin letters) */
+    .cg-nonzh { display: flex; align-items: flex-end; }
+    .cg-nonzh .cg-py  { visibility: hidden; }  /* keep vertical spacing */
+    .cg-nonzh .cg-hz  { font-size: 20px; color: var(--muted); }
 
     .placeholder {
       color: var(--muted);
@@ -163,22 +189,28 @@
     }
     .err { color: #e74c3c; font-size: 14px; }
 
-    /* ── Copy button ── */
-    #copyBtn {
+    /* ── Action buttons row ── */
+    .action-row {
       display: none;
-      width: 100%;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .action-row.visible { display: flex; }
+
+    .action-btn {
+      flex: 1;
       background: transparent;
       border: 1px solid var(--border);
       border-radius: 10px;
       color: var(--muted);
       font-size: 13px;
-      padding: 9px;
+      padding: 9px 6px;
       cursor: pointer;
-      margin-top: 12px;
       transition: color 0.15s, border-color 0.15s;
       touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
     }
-    #copyBtn:active { color: var(--text); border-color: var(--accent); }
+    .action-btn:active { color: var(--text); border-color: var(--accent); }
 
     /* ── Footer ── */
     footer {
@@ -202,21 +234,45 @@
     <div id="status">Tap to speak</div>
   </div>
 
+  <div class="text-input-row">
+    <input id="textInput" type="text" placeholder="Or type English here…" autocomplete="off"
+           autocorrect="off" autocapitalize="off" spellcheck="false" />
+    <button id="textTranslateBtn" onclick="translateFromInput()">Translate</button>
+  </div>
+
   <div class="card">
     <div class="card-label">You said (English)</div>
-    <div id="englishText"><span class="placeholder">Speak and the text will appear here</span></div>
+    <div id="englishText"><span class="placeholder">Speak or type, and text will appear here</span></div>
   </div>
 
   <div class="card">
     <div class="card-label">Chinese + Pinyin</div>
     <div id="chineseOutput"><span class="placeholder">Translation will appear here</span></div>
-    <button id="copyBtn" onclick="copyResult()">📋 Copy Chinese</button>
+    <div class="action-row" id="actionRow">
+      <button class="action-btn" id="speakBtn" onclick="speakChinese()">🔊 Pronounce</button>
+      <button class="action-btn" id="copyBtn"  onclick="copyResult()">📋 Copy</button>
+    </div>
   </div>
 
   <footer>Web Speech API · MyMemory (free) · pinyin-pro · No account needed</footer>
 
-  <!-- pinyin-pro loaded from CDN (needs internet connection, same as translation) -->
-  <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3/dist/index.js"></script>
+  <!--
+    pinyin-pro UMD build — exposes window.pinyinPro
+    Falls back to unpkg if jsdelivr fails to serve the UMD bundle.
+  -->
+  <script>
+    /* Try loading pinyin-pro UMD from jsdelivr; fall back to unpkg on error */
+    (function loadPinyinPro() {
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/pinyin-pro@3/dist/index.umd.js';
+      s.onerror = function () {
+        var s2 = document.createElement('script');
+        s2.src = 'https://unpkg.com/pinyin-pro@3/dist/index.umd.js';
+        document.head.appendChild(s2);
+      };
+      document.head.appendChild(s);
+    })();
+  </script>
 
   <script>
   (function () {
@@ -228,7 +284,8 @@
     const statusEl   = $('status');
     const englishEl  = $('englishText');
     const chineseEl  = $('chineseOutput');
-    const copyBtn    = $('copyBtn');
+    const actionRow  = $('actionRow');
+    const textInput  = $('textInput');
 
     let recognition   = null;
     let isListening   = false;
@@ -245,7 +302,7 @@
     function buildRecognition() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) {
-        setStatus('⚠ Speech recognition needs Chrome or Safari');
+        setStatus('⚠ Speech recognition needs Chrome or Safari — type below instead');
         micBtn.disabled = true;
         return null;
       }
@@ -280,7 +337,7 @@
         if (e.error === 'no-speech') {
           setStatus('No speech detected — tap to try again');
         } else if (e.error === 'not-allowed') {
-          setStatus('⚠ Microphone access denied');
+          setStatus('⚠ Microphone access denied — type below instead');
         } else {
           setStatus('Mic error: ' + e.error);
         }
@@ -304,6 +361,7 @@
     }
 
     function toggleListening() {
+      if (micBtn.disabled) return;
       isListening ? stopListening(true) : startListening();
     }
 
@@ -334,6 +392,20 @@
 
     micBtn.addEventListener('click', toggleListening);
 
+    // ── Text-input translation ───────────────────────────────
+    window.translateFromInput = function () {
+      const t = textInput.value.trim();
+      if (!t) return;
+      lastFinalText = t;
+      englishEl.textContent = t;
+      englishEl.classList.remove('interim');
+      doTranslate(t);
+    };
+
+    textInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') window.translateFromInput();
+    });
+
     // ── Translation (MyMemory — free, no key needed) ─────────
     function scheduleTranslation(text) {
       clearTimeout(translTimer);
@@ -344,7 +416,7 @@
       if (!text) return;
       setStatus('Translating…', true);
       chineseEl.innerHTML = '<span class="placeholder">Translating…</span>';
-      copyBtn.style.display = 'none';
+      actionRow.classList.remove('visible');
 
       const controller = new AbortController();
       const tid = setTimeout(() => controller.abort(), 10000);
@@ -362,9 +434,9 @@
           throw new Error(data.responseDetails || 'Translation failed (status ' + status + ')');
         }
 
-        lastChinese = data.responseData.translatedText || '';
+        lastChinese = (data.responseData.translatedText || '').trim();
         renderPinyin(lastChinese);
-        copyBtn.style.display = 'block';
+        actionRow.classList.add('visible');
         setStatus('Done — tap to speak again');
       } catch (err) {
         clearTimeout(tid);
@@ -382,50 +454,48 @@
         return;
       }
 
-      // Try to get pinyin from the CDN-loaded library
-      const pinyinFn = (window.pinyinPro && window.pinyinPro.pinyin) ? window.pinyinPro.pinyin : null;
+      // pinyinPro is the global exposed by the UMD build of pinyin-pro
+      const pinyinFn = (window.pinyinPro && typeof window.pinyinPro.pinyin === 'function')
+        ? window.pinyinPro.pinyin
+        : null;
 
       if (!pinyinFn) {
-        // Fallback: show Chinese characters without pinyin
+        // Fallback: show Chinese characters without pinyin annotations
         const plain = document.createElement('div');
-        plain.style.fontSize = '28px';
+        plain.style.cssText = 'font-size:28px;line-height:1.4;word-break:break-all';
         plain.textContent = text;
         chineseEl.appendChild(plain);
         return;
       }
 
-      // pinyin-pro: returns array aligned 1-to-1 with characters
-      let pinyinArr;
+      // pinyin-pro with type:'array' returns one entry per input character
+      let pinyinArr = [];
       try {
         pinyinArr = pinyinFn(text, { type: 'array', toneType: 'symbol' });
-      } catch (_) {
-        pinyinArr = [];
-      }
+      } catch (_) { /* leave empty, characters still render */ }
 
-      // Spread correctly handles multi-byte / surrogate-pair Chinese chars
+      // Spread correctly handles supplementary-plane (emoji, etc.)
       const chars = [...text];
 
       chars.forEach((ch, i) => {
-        const py = (pinyinArr[i] !== undefined) ? String(pinyinArr[i]) : '';
-        // Detect if this character is a Chinese character
-        const isChinese = /\p{Script=Han}/u.test(ch);
+        const py       = (pinyinArr[i] !== undefined) ? String(pinyinArr[i]) : '';
+        const isCJK    = /\p{Script=Han}/u.test(ch);
+        const isSpace  = ch === ' ' || ch === '\u00a0' || ch === '\u3000';
 
-        if (ch === ' ' || ch === '\u00a0') {
-          // Thin space
+        if (isSpace) {
           const sp = document.createElement('span');
-          sp.style.display = 'inline-block';
-          sp.style.width = '8px';
+          sp.style.cssText = 'display:inline-block;width:8px';
           chineseEl.appendChild(sp);
           return;
         }
 
         const group = document.createElement('div');
-        group.className = isChinese ? 'cg' : 'cg cg-nonzh';
+        group.className = isCJK ? 'cg' : 'cg cg-nonzh';
 
         const pyEl = document.createElement('div');
         pyEl.className = 'cg-py';
-        // Show pinyin only when it differs from the raw character (i.e., it's a romanization)
-        pyEl.textContent = (isChinese && py && py !== ch) ? py : ' ';
+        // Show pinyin only for CJK characters that have a proper romanization
+        pyEl.textContent = (isCJK && py && py !== ch) ? py : '\u00a0';
 
         const hzEl = document.createElement('div');
         hzEl.className = 'cg-hz';
@@ -437,8 +507,37 @@
       });
     }
 
+    // ── Text-to-Speech for Chinese ───────────────────────────
+    window.speakChinese = function () {
+      if (!lastChinese || !window.speechSynthesis) return;
+
+      window.speechSynthesis.cancel();
+      const utt  = new SpeechSynthesisUtterance(lastChinese);
+      utt.lang   = 'zh-CN';
+      utt.rate   = 0.85;
+      utt.pitch  = 1;
+
+      // Prefer a Mandarin voice if available
+      const voices    = window.speechSynthesis.getVoices();
+      const zhVoice   = voices.find(v => /^zh/i.test(v.lang));
+      if (zhVoice) utt.voice = zhVoice;
+
+      const btn = $('speakBtn');
+      btn.textContent = '🔊 …';
+      utt.onend = utt.onerror = () => { btn.textContent = '🔊 Pronounce'; };
+      window.speechSynthesis.speak(utt);
+    };
+
+    // Pre-load voice list (async on some browsers)
+    if (window.speechSynthesis) {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.addEventListener('voiceschanged', () =>
+        window.speechSynthesis.getVoices()
+      );
+    }
+
     // ── Copy ────────────────────────────────────────────────
-    function copyResult() {
+    window.copyResult = function () {
       if (!lastChinese) return;
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(lastChinese)
@@ -447,14 +546,14 @@
       } else {
         fallbackCopy(lastChinese);
       }
-    }
+    };
 
     function fallbackCopy(text) {
       const ta = document.createElement('textarea');
       ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
+      ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
       document.body.appendChild(ta);
+      ta.focus();
       ta.select();
       try { document.execCommand('copy'); flashBtn('✅ Copied!'); }
       catch (_) { flashBtn('❌ Copy failed'); }
@@ -462,19 +561,20 @@
     }
 
     function flashBtn(msg) {
-      const orig = copyBtn.textContent;
-      copyBtn.textContent = msg;
-      setTimeout(() => { copyBtn.textContent = orig; }, 1800);
+      const btn  = $('copyBtn');
+      const orig = btn.textContent;
+      btn.textContent = msg;
+      setTimeout(() => { btn.textContent = orig; }, 1800);
     }
-
-    // Expose copyResult for the inline onclick
-    window.copyResult = copyResult;
 
     // ── Utilities ────────────────────────────────────────────
     function escHtml(str) {
       return String(str)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
+
+    // Init — build recognition object eagerly so permission prompt fires on first tap
+    buildRecognition();
 
   })();
   </script>
